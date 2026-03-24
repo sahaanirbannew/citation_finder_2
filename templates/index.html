@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Citation Finder.</title>
+    <style>
+        :root {
+            --bg-color: #ffffff;
+            --primary-bg: #f8f9fa; /* slightly bluish white for areas */
+            --accent-blue: #2b5c8f;
+            --accent-blue-hover: #1e4166;
+            --accent-yellow: #f1c40f;
+            --accent-yellow-hover: #d4ac0d;
+            --text-color: #333333;
+            --border-color: #ced4da;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding: 40px;
+        }
+
+        h1 {
+            font-weight: 500;
+            color: #555;
+            margin-bottom: 30px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 800px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        textarea {
+            width: 100%;
+            height: 250px;
+            padding: 15px;
+            font-size: 16px;
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            resize: vertical;
+            box-sizing: border-box;
+            background-color: #ffffff;
+            transition: border 0.3s ease;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: var(--accent-blue);
+            box-shadow: 0 0 5px rgba(43, 92, 143, 0.2);
+        }
+
+        .btn-container {
+            display: flex;
+            justify-content: center;
+            margin: 10px 0;
+        }
+
+        button {
+            padding: 12px 30px;
+            font-size: 18px;
+            font-weight: 500;
+            cursor: pointer;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            background-color: #f0f0f0;
+            color: #333;
+            transition: all 0.2s ease;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+
+        button.primary {
+            background-color: var(--accent-blue);
+            color: white;
+            border-color: var(--accent-blue);
+        }
+
+        button.primary:hover {
+            background-color: var(--accent-blue-hover);
+            border-color: var(--accent-blue-hover);
+        }
+
+        button.secondary {
+            background-color: var(--accent-yellow);
+            color: #333;
+            border-color: var(--accent-yellow);
+            font-size: 14px;
+            padding: 10px 20px;
+        }
+
+        button.secondary:hover {
+            background-color: var(--accent-yellow-hover);
+            border-color: var(--accent-yellow-hover);
+        }
+
+        .results-box {
+            width: 100%;
+            min-height: 150px;
+            background-color: #f1f3f5;
+            border: 1px solid var(--border-color);
+            padding: 15px;
+            box-sizing: border-box;
+            border-radius: 4px;
+        }
+
+        .results-title {
+            margin: 0 0 10px 0;
+            font-size: 16px;
+            color: #444;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Citation Finder.</h1>
+    
+    <div class="container">
+        <!-- Input Area -->
+        <textarea id="search_string" placeholder="Paste case description and requirement here..."></textarea>
+        
+        <!-- Action Button -->
+        <div class="btn-container">
+            <button class="primary" id="findBtn" onclick="findCitation()">Find Citation</button>
+        </div>
+        
+        <!-- Results Area -->
+        <div class="results-box">
+            <p class="results-title">Retrieved links: <span id="liveTimer" style="float: right; color: gray; font-size: 14px; display: none;">0.00s</span></p>
+            <div id="resultsContent"></div>
+        </div>
+        
+        <!-- Logs Button -->
+        <button class="secondary" id="logsBtn" style="margin-top: 5px; width: 100%;">Check Logs</button>
+        <div id="logsContent" style="display: none; width: 100%; background: #eee; border: 1px solid #ccc; padding: 10px; box-sizing: border-box; margin-top: 10px; font-family: monospace; white-space: pre-wrap;"></div>
+    </div>
+
+    <script>
+        document.getElementById('logsBtn').addEventListener('click', function() {
+            var el = document.getElementById('logsContent');
+            el.style.display = el.style.display === 'none' ? 'block' : 'none';
+        });
+
+        async function findCitation() {
+            const btn = document.getElementById('findBtn');
+            const searchString = document.getElementById('search_string').value.trim();
+            const resultsDiv = document.getElementById('resultsContent');
+            const logsDiv = document.getElementById('logsContent');
+            
+            if(!searchString) return;
+
+            const startTime = performance.now();
+            const liveTimer = document.getElementById('liveTimer');
+            liveTimer.style.display = 'inline-block';
+            liveTimer.innerText = '0.00s';
+            
+            const timerInterval = setInterval(() => {
+                liveTimer.innerText = ((performance.now() - startTime) / 1000).toFixed(2) + 's';
+            }, 50);
+
+            btn.disabled = true;
+            btn.innerText = "Finding...";
+            resultsDiv.innerHTML = "Processing request...";
+            logsDiv.innerHTML = "Starting search...\n";
+
+            try {
+                const res = await fetch('/api/search', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ search_string: searchString })
+                });
+
+                if(res.body) {
+                    const reader = res.body.getReader();
+                    const decoder = new TextDecoder('utf-8');
+                    let buffer = "";
+
+                    while(true) {
+                        const { done, value } = await reader.read();
+                        if (done) break;
+                        
+                        buffer += decoder.decode(value, { stream: true });
+                        let parts = buffer.split('\n');
+                        buffer = parts.pop(); // keep last incomplete line
+                        
+                        for (let line of parts) {
+                            if (!line.trim()) continue;
+                            try {
+                                const data = JSON.parse(line);
+                                if (data.type === 'log') {
+                                    logsDiv.innerHTML += data.message + '\n';
+                                } else if (data.type === 'link') {
+                                    resultsDiv.innerHTML = `<a href="${data.url}" target="_blank" style="color: var(--accent-blue);">${data.url}</a><br><small style="color: green;">100% Match confirmed.</small>`;
+                                } else if (data.type === 'error') {
+                                    resultsDiv.innerHTML = `<span style="color: red;">${data.message}</span>`;
+                                } else if (data.type === 'complete') {
+                                    clearInterval(timerInterval);
+                                    btn.disabled = false;
+                                    btn.innerText = "Find Citation";
+                                    const elapsedSeconds = ((performance.now() - startTime) / 1000).toFixed(2);
+                                    
+                                    if (data.status === 'not_found' && !resultsDiv.innerHTML.includes('href')) {
+                                        resultsDiv.innerHTML = `No 100% matching citation found.<br><small style="color: gray; margin-top: 10px; display: inline-block;">Final time: ${elapsedSeconds} seconds</small>`;
+                                    } else {
+                                        resultsDiv.innerHTML += `<br><small style="color: gray; margin-top: 10px; display: inline-block;">Final time: ${elapsedSeconds} seconds</small>`;
+                                    }
+                                }
+                            } catch(e) {
+                                console.log("JSON parse error:", e, line);
+                            }
+                        }
+                    }
+                }
+            } catch (err) {
+                resultsDiv.innerHTML = "Error: " + err.message;
+            } finally {
+                clearInterval(timerInterval);
+                btn.disabled = false;
+                btn.innerText = "Find Citation";
+            }
+        }
+    </script>
+</body>
+</html>

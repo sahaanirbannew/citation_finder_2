@@ -1,0 +1,9 @@
+fastapi>=0.115.0
+uvicorn>=0.30.6
+jinja2>=3.1.4
+requests>=2.32.3
+beautifulsoup4>=4.12.3
+python-dotenv>=1.0.1
+google-genai>=0.1.1
+google-search-results
+googlesearch-python
